@@ -73,6 +73,7 @@ final class AppViewModel: ObservableObject {
         self.messages = loadedSections.messages
         self.menus = loadedSections.menus
         self.stickyNote = loadedSections.stickyNote ?? ""
+        syncWidgetSnapshot()
 
         networkMonitor.pathUpdateHandler = { [weak self] path in
             let offline = (path.status != .satisfied)
@@ -589,6 +590,7 @@ final class AppViewModel: ObservableObject {
 
         isOffline = false
         refreshMenuBarText()
+        syncWidgetSnapshot()
         return updated
     }
 
@@ -611,6 +613,7 @@ final class AppViewModel: ObservableObject {
             notifyAssignmentsDiff(old: previousAssignments, new: items)
             credentials = updated
             CredentialsStore.save(updated)
+            syncWidgetSnapshot()
         } catch {
             handleNetworkError(error)
         }
@@ -647,6 +650,7 @@ final class AppViewModel: ObservableObject {
         assignments[index].done = newState
         sectionCache.assignments = assignments
         SectionCacheStore.save(sectionCache)
+        syncWidgetSnapshot()
 
         do {
             try await client.setAssignmentDone(credentials: saved, assignmentID: item.id, done: newState)
@@ -679,6 +683,7 @@ final class AppViewModel: ObservableObject {
             sectionCache.grades = snapshot
             markFetched("grades")
             notifyGradesDiff(old: previousGrades, new: snapshot)
+            syncWidgetSnapshot()
             credentials = updated
             CredentialsStore.save(updated)
         } catch {
@@ -892,9 +897,81 @@ final class AppViewModel: ObservableObject {
         selectedDiscussionMessages = []
         errorMessage = nil
         refreshMenuBarText()
+        syncWidgetSnapshot()
         Task {
             await client.logout()
         }
+    }
+
+    private func syncWidgetSnapshot() {
+        guard let creds = credentials else {
+            WidgetSnapshotStore.clearFromMainApp()
+            return
+        }
+
+        let cal = Calendar.current
+        let startOfToday = cal.startOfDay(for: Date())
+        let horizon = cal.date(byAdding: .day, value: 14, to: startOfToday) ?? startOfToday
+
+        let allCourses = (weekCache.isEmpty ? courses : weekCache.values.flatMap { $0 })
+            .filter { $0.startDate >= startOfToday && $0.endDate <= horizon }
+            .sorted { $0.startDate < $1.startDate }
+            .map {
+                WidgetCourseItem(
+                    id: $0.id,
+                    subject: $0.subject,
+                    room: $0.room,
+                    teacher: $0.teacher,
+                    startDate: $0.startDate,
+                    endDate: $0.endDate,
+                    colorHex: $0.colorHex,
+                    isCancelled: $0.isCancelled
+                )
+            }
+
+        let pendingAssignments = assignments
+            .filter { !$0.done && $0.deadline >= startOfToday }
+            .sorted { $0.deadline < $1.deadline }
+            .prefix(10)
+            .map {
+                WidgetAssignmentItem(
+                    id: $0.id,
+                    subject: $0.subject,
+                    description: $0.description,
+                    deadline: $0.deadline,
+                    done: $0.done,
+                    colorHex: $0.colorHex
+                )
+            }
+
+        let recentGrades = (grades?.grades ?? [])
+            .sorted { $0.date > $1.date }
+            .prefix(10)
+            .map {
+                WidgetGradeItem(
+                    id: $0.id,
+                    subject: $0.subject,
+                    valueDisplay: $0.valueDisplay,
+                    outOfDisplay: $0.outOfDisplay,
+                    comment: $0.comment,
+                    date: $0.date,
+                    colorHex: $0.colorHex,
+                    coefficient: $0.coefficient
+                )
+            }
+
+        let computedAvg = grades?.computedOverallAndClassAverages()
+
+        let snapshot = WidgetSnapshot(
+            updatedAt: Date(),
+            studentName: creds.studentName,
+            courses: allCourses,
+            assignments: Array(pendingAssignments),
+            overallAverage: computedAvg?.overall,
+            classAverage: computedAvg?.classAverage,
+            grades: Array(recentGrades)
+        )
+        WidgetSnapshotStore.saveFromMainApp(snapshot)
     }
 
     static func mondayOfWeek(for date: Date) -> Date {

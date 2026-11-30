@@ -304,6 +304,69 @@ struct GradesSnapshot: Codable, Sendable {
     let classAverage: String?
     let subjectAverages: [SubjectAverageItem]
     let grades: [GradeItem]
+
+    func computedOverallAndClassAverages() -> (overall: String?, classAverage: String?) {
+        if let overallAverage, let classAverage {
+            return (overallAverage, classAverage)
+        }
+
+        let grouped = Dictionary(grouping: grades) { $0.subject }
+        let existingMap = Dictionary(uniqueKeysWithValues: subjectAverages.map { ($0.subject, $0) })
+
+        var studentSubjectAverages: [Double] = []
+        var classSubjectAverages: [Double] = []
+
+        for subject in grouped.keys.sorted() {
+            let items = grouped[subject] ?? []
+            var weightedSum = 0.0
+            var totalCoef = 0.0
+            var classWeightedSum = 0.0
+            var classTotalCoef = 0.0
+
+            for g in items {
+                guard let val = g.valueNumeric, g.outOfNumeric > 0 else { continue }
+                let score20 = (val / g.outOfNumeric) * 20.0
+                let coef = max(0.0, g.coefficient)
+                if g.isBonus {
+                    if score20 > 10.0 {
+                        weightedSum += (score20 - 10.0) * coef
+                    }
+                } else {
+                    weightedSum += score20 * coef
+                    totalCoef += coef
+                }
+
+                if let clsNum = Double(g.classAverageDisplay.replacingOccurrences(of: ",", with: ".")), g.outOfNumeric > 0 {
+                    let cls20 = (clsNum / g.outOfNumeric) * 20.0
+                    if !g.isBonus {
+                        classWeightedSum += cls20 * coef
+                        classTotalCoef += coef
+                    }
+                }
+            }
+
+            let existing = existingMap[subject]
+            if let studentAvg = totalCoef > 0 ? min(20.0, weightedSum / totalCoef) : existing?.studentNumeric {
+                studentSubjectAverages.append(studentAvg)
+            }
+            if let classAvg = classTotalCoef > 0 ? min(20.0, classWeightedSum / classTotalCoef) : existing.flatMap({ Double($0.classDisplay.replacingOccurrences(of: ",", with: ".")) }) {
+                classSubjectAverages.append(classAvg)
+            }
+        }
+
+        if studentSubjectAverages.isEmpty {
+            studentSubjectAverages = subjectAverages.compactMap { $0.studentNumeric }
+        }
+        if classSubjectAverages.isEmpty {
+            classSubjectAverages = subjectAverages.compactMap { Double($0.classDisplay.replacingOccurrences(of: ",", with: ".")) }
+        }
+
+        let fmt: (Double) -> String = { String(format: "%.2f", $0).replacingOccurrences(of: ".", with: ",") }
+        let computedOverall = studentSubjectAverages.isEmpty ? nil : fmt(studentSubjectAverages.reduce(0, +) / Double(studentSubjectAverages.count))
+        let computedClass = classSubjectAverages.isEmpty ? nil : fmt(classSubjectAverages.reduce(0, +) / Double(classSubjectAverages.count))
+
+        return (overallAverage ?? computedOverall, classAverage ?? computedClass)
+    }
 }
 
 struct AbsenceItem: Identifiable, Hashable, Codable, Sendable {
