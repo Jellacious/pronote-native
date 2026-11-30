@@ -6,6 +6,3 @@ AGENTS.md
 bridge/node_modules/
 WidgetExtension/build/
 WidgetExtension/*.xcodeproj/
-ios/build/
-ios/*.xcodeproj/
-ios/bridge-src/node_modules/
