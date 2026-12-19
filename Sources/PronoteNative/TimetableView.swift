@@ -782,23 +782,15 @@ private struct CourseDetailPopover: View {
 }
 
 private struct CurrentTimeDot: View {
-    @State private var isPulsing = false
-
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.red.opacity(isPulsing ? 0.0 : 0.55), lineWidth: 1.5)
-                .frame(width: 7, height: 7)
-                .scaleEffect(isPulsing ? 2.2 : 1.0)
+                .stroke(Color.red.opacity(0.35), lineWidth: 1.5)
+                .frame(width: 10, height: 10)
             Circle()
                 .fill(Color.red)
                 .frame(width: 7, height: 7)
         }
-        .frame(width: 7, height: 7)
-        .onAppear {
-            withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
-                isPulsing = true
-            }
-        }
+        .frame(width: 10, height: 10)
     }
 }

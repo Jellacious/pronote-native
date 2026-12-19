@@ -439,25 +439,17 @@ struct HomeView: View {
 
 private struct LivePulsingDot: View {
     let color: Color
-    @State private var isPulsing = false
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(color.opacity(0.38))
-                .frame(width: 6, height: 6)
-                .scaleEffect(isPulsing ? 1.9 : 1.0)
-                .opacity(isPulsing ? 0.0 : 0.75)
+                .fill(color.opacity(0.28))
+                .frame(width: 9, height: 9)
             Circle()
                 .fill(color)
                 .frame(width: 6, height: 6)
         }
-        .frame(width: 8, height: 8)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: false)) {
-                isPulsing = true
-            }
-        }
+        .frame(width: 9, height: 9)
     }
 }
 
